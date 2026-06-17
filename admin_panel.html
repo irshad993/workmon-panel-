@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WorkMon — Admin Panel</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+
+  :root{
+    --bg:#000;
+    --panel:#050f05;
+    --panel2:#080d08;
+    --line:#0d3b0d;
+    --text:#00ff41;
+    --muted:#2a6b2a;
+    --accent:#00ff41;
+    --green:#00ff41;
+    --red:#ff3131;
+    --amber:#ffb300;
+    --glow:0 0 8px rgba(0,255,65,.55);
+    --glow-s:0 0 4px rgba(0,255,65,.35);
+  }
+
+  *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--line) var(--bg)}
+  ::-webkit-scrollbar{width:6px;height:6px}
+  ::-webkit-scrollbar-track{background:var(--bg)}
+  ::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
+
+  body{
+    margin:0;
+    font-family:'Share Tech Mono',Courier,monospace;
+    background:var(--bg);
+    color:var(--text);
+    min-height:100vh;
+    /* subtle scanline */
+    background-image:repeating-linear-gradient(
+      0deg,transparent,transparent 2px,rgba(0,0,0,.18) 2px,rgba(0,0,0,.18) 4px);
+  }
+
+  /* ── HEADER ── */
+  header{
+    display:flex;align-items:center;gap:12px;
+    padding:10px 16px;
+    background:var(--panel);
+    border-bottom:1px solid var(--line);
+    position:sticky;top:0;z-index:5;
+    box-shadow:0 2px 12px rgba(0,255,65,.08);
+    flex-wrap:wrap;gap:8px;
+  }
+  header h1{
+    font-size:16px;margin:0;letter-spacing:2px;
+    text-shadow:var(--glow);
+    white-space:nowrap;
+  }
+  header h1::before{content:'[//] ';}
+  header .spacer{flex:1;min-width:10px}
+  .sub{color:var(--muted);font-size:11px;letter-spacing:.5px}
+
+  /* ── BUTTONS ── */
+  .btn{
+    background:transparent;
+    color:var(--text);
+    border:1px solid var(--line);
+    border-radius:3px;
+    padding:6px 11px;
+    font-size:12px;
+    font-family:inherit;
+    cursor:pointer;
+    white-space:nowrap;
+    letter-spacing:.5px;
+    transition:all .15s;
+    min-height:32px;
+  }
+  .btn:hover{
+    border-color:var(--accent);
+    box-shadow:var(--glow-s);
+    background:rgba(0,255,65,.06);
+  }
+  .btn.primary{
+    border-color:var(--accent);
+    color:#000;
+    background:var(--accent);
+    text-shadow:none;
+    font-weight:700;
+  }
+  .btn.primary:hover{box-shadow:var(--glow);}
+  .btn.danger{border-color:#5a0000;color:#ff6666}
+  .btn.danger:hover{border-color:var(--red);background:rgba(255,49,49,.1);box-shadow:0 0 6px rgba(255,49,49,.4)}
+
+  /* ── PILLS / TAGS ── */
+  .pill{
+    font-size:10px;padding:2px 8px;
+    border:1px solid var(--line);
+    color:var(--muted);letter-spacing:.5px;
+    border-radius:2px;
+  }
+
+  /* ── LAYOUT ── */
+  .wrap{padding:16px;max-width:1400px;margin:0 auto}
+  .empty{color:var(--muted);text-align:center;padding:60px;letter-spacing:1px}
+
+  /* ── SUBBAR ── */
+  .subbar{
+    display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+    padding:7px 16px;
+    background:var(--panel);
+    border-bottom:1px solid var(--line);
+    font-size:11px;color:var(--muted);
+    overflow-x:auto;
+  }
+  .subbar input{
+    width:56px;background:var(--panel2);
+    border:1px solid var(--line);color:var(--text);
+    border-radius:3px;padding:4px 6px;font-family:inherit;font-size:12px;
+  }
+
+  /* ── DEVICE CARD ── */
+  .device{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:14px;
+    margin-bottom:14px;
+    transition:border-color .2s;
+    position:relative;
+  }
+  .device::before{
+    content:'';position:absolute;top:0;left:0;right:0;height:1px;
+    background:linear-gradient(90deg,transparent,var(--accent),transparent);
+    opacity:.3;
+  }
+  .device:hover{border-color:rgba(0,255,65,.35);}
+
+  .dhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .dot{
+    width:10px;height:10px;border-radius:50%;
+    background:#1a1a1a;flex-shrink:0;
+  }
+  .dot.on{
+    background:var(--green);
+    box-shadow:0 0 6px var(--green),0 0 12px rgba(0,255,65,.4);
+    animation:pulse 2s infinite;
+  }
+  .dot.off{background:var(--red);box-shadow:0 0 4px var(--red)}
+  @keyframes pulse{0%,100%{box-shadow:0 0 6px var(--green)}50%{box-shadow:0 0 14px var(--green),0 0 20px rgba(0,255,65,.5)}}
+  @keyframes blink{50%{opacity:.2}}
+
+  .dname{font-weight:700;font-size:14px;letter-spacing:1px;text-shadow:var(--glow-s)}
+  .flex{flex:1}
+  .muted{color:var(--muted);font-size:11px}
+
+  .cdrow{display:flex;align-items:center;gap:12px;margin:6px 0 2px;flex-wrap:wrap}
+  .cd{font-size:12px;color:var(--accent);font-variant-numeric:tabular-nums}
+
+  .bad{color:var(--red);font-size:12px;font-weight:700;text-shadow:0 0 6px rgba(255,49,49,.5)}
+  .amber{color:var(--amber);font-size:12px;font-weight:600}
+
+  .recstatus{font-size:12px;font-weight:700;color:var(--red);min-height:18px;display:flex;align-items:center;gap:7px;letter-spacing:.5px}
+  .recdot{width:9px;height:9px;border-radius:50%;background:var(--red);display:inline-block;animation:blink .8s infinite}
+  .uploading{color:var(--amber)}
+
+  /* ── CONTROLS ── */
+  .controls{
+    display:flex;gap:6px;flex-wrap:wrap;margin:10px 0;
+    align-items:center;
+  }
+  .controls input{
+    width:66px;background:var(--panel2);
+    border:1px solid var(--line);color:var(--text);
+    border-radius:3px;padding:5px 6px;font-family:inherit;font-size:12px;
+    min-height:32px;
+  }
+
+  /* ── SECTION LABEL ── */
+  .section-label{
+    font-size:10px;color:var(--muted);
+    text-transform:uppercase;letter-spacing:2px;
+    margin:12px 0 6px;
+    border-left:2px solid var(--accent);
+    padding-left:6px;
+  }
+
+  /* ── RECORDINGS ── */
+  .recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+  .rec{background:#000;border:1px solid var(--line);border-radius:3px;overflow:hidden}
+  .rec video{width:100%;display:block;background:#000;aspect-ratio:16/10;object-fit:contain}
+  .recmeta{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;background:var(--panel2);flex-wrap:wrap}
+  .recmeta span{font-size:10px;color:var(--muted)}
+
+  /* ── APP TRACKING ── */
+  .nowapp{color:var(--green);font-weight:700;text-shadow:var(--glow-s)}
+
+  /* ── FILE BROWSER ── */
+  .fsrow{display:grid;grid-template-columns:1fr auto auto;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:12px;align-items:center}
+  .fsrow:last-child{border-bottom:none}
+  .fsrow:hover{background:var(--panel2)}
+  .fsname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fsname.dir{color:var(--accent);font-weight:700;cursor:pointer}
+  .fswrap{display:flex;gap:14px;flex-wrap:wrap}
+  .fsleft{flex:1.5;min-width:260px}
+  .fsright{flex:1;min-width:200px;border-left:1px solid var(--line);padding-left:14px}
+  .fslist{max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:3px}
+  .dljob{border:1px solid var(--line);border-radius:3px;padding:8px 10px;margin-bottom:8px}
+  .dljob .nm{font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--accent)}
+  .dljob .st{color:var(--muted);font-size:11px;margin-top:3px}
+  .dljob.done{border-color:#0d6b2a}
+  .dljob.err{border-color:#5a0000}
+
+  /* ── SCREENSHOTS ── */
+  .shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+  .shot{margin:0;background:#000;border:1px solid var(--line);border-radius:3px;overflow:hidden;transition:border-color .15s}
+  .shot:hover{border-color:rgba(0,255,65,.5)}
+  .shot img{width:100%;aspect-ratio:16/10;object-fit:cover;display:block;cursor:zoom-in;background:#000;opacity:.9;transition:opacity .15s}
+  .shot:hover img{opacity:1}
+  .shot figcaption{font-size:10px;color:var(--muted);padding:4px 6px;display:flex;align-items:center;justify-content:space-between;gap:4px}
+  .del{background:transparent;border:none;cursor:pointer;font-size:13px;opacity:.4;padding:2px;line-height:1;color:var(--red)}
+  .del:hover{opacity:1}
+
+  /* ── MODALS ── */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+  .modal.open{display:flex}
+  .modal .box{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:4px;
+    max-width:1200px;width:100%;max-height:92vh;overflow:auto;padding:14px;
+    box-shadow:0 0 30px rgba(0,255,65,.1);
+  }
+  .modal img{max-width:100%;border-radius:3px;display:block}
+  .x{float:right;cursor:pointer;color:var(--muted);font-size:20px;line-height:1;transition:color .15s}
+  .x:hover{color:var(--red)}
+
+  /* ── ALERTS ── */
+  .warn{background:rgba(255,49,49,.08);border:1px solid #5a0000;color:#ff6666;padding:12px 16px;border-radius:3px;margin-bottom:16px;font-size:12px}
+
+  /* ── INPUTS ── */
+  .inp{
+    width:100%;margin-bottom:8px;
+    background:var(--panel2);border:1px solid var(--line);
+    color:var(--text);border-radius:3px;padding:8px;
+    font-family:inherit;font-size:13px;
+  }
+  .inp:focus{outline:none;border-color:var(--accent);box-shadow:var(--glow-s)}
+  textarea.inp{resize:vertical}
+
+  /* ── MOBILE RESPONSIVE ── */
+  @media(max-width:768px){
+    header{padding:8px 12px}
+    header h1{font-size:13px}
+    .wrap{padding:10px}
+    .device{padding:10px}
+    .controls{gap:5px}
+    .btn{padding:7px 10px;font-size:11px;min-height:36px}
+    .shots{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
+    .recs{grid-template-columns:1fr}
+    .fswrap{flex-direction:column}
+    .fsright{border-left:none;border-top:1px solid var(--line);padding-left:0;padding-top:10px;margin-top:4px}
+    .dhead{gap:7px}
+    .dname{font-size:13px}
+    .subbar{padding:6px 10px;font-size:10px}
+    .modal .box{padding:10px;max-height:96vh}
+  }
+
+  @media(max-width:480px){
+    header h1{font-size:12px}
+    header h1::before{content:''}
+    .shots{grid-template-columns:repeat(2,1fr)}
+    .btn{padding:8px 8px;font-size:11px}
+    .controls input{width:56px}
+    .fsleft{min-width:100%}
+    .fsright{min-width:100%}
+  }
+/* ── EXTRA HACKER EFFECTS ── */
+  canvas#matrix{position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;opacity:.13;pointer-events:none}
+  body > *:not(canvas){position:relative;z-index:1}
+
+  .glitch{position:relative;display:inline-block}
+  .glitch::before,.glitch::after{
+    content:attr(data-text);position:absolute;top:0;left:0;width:100%;height:100%;
+  }
+  .glitch::before{
+    color:#0ff;clip:rect(0,900px,0,0);
+    animation:glitch1 3s infinite linear alternate-reverse;
+    text-shadow:-2px 0 #f0f;
+  }
+  .glitch::after{
+    color:#f0f;clip:rect(0,900px,0,0);
+    animation:glitch2 2s infinite linear alternate-reverse;
+    text-shadow:2px 0 #0ff;
+  }
+  @keyframes glitch1{
+    0%{clip:rect(42px,9999px,44px,0)}20%{clip:rect(12px,9999px,59px,0)}
+    40%{clip:rect(62px,9999px,22px,0)}60%{clip:rect(8px,9999px,71px,0)}
+    80%{clip:rect(33px,9999px,48px,0)}100%{clip:rect(55px,9999px,14px,0)}
+  }
+  @keyframes glitch2{
+    0%{clip:rect(65px,9999px,10px,0)}20%{clip:rect(31px,9999px,55px,0)}
+    40%{clip:rect(5px,9999px,80px,0)}60%{clip:rect(48px,9999px,25px,0)}
+    80%{clip:rect(19px,9999px,60px,0)}100%{clip:rect(72px,9999px,33px,0)}
+  }
+
+  .boot-text{animation:fadeUp .5s ease forwards}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  .cursor::after{content:'_';animation:blink .7s infinite}
+
+  .terminal-top{
+    font-size:10px;color:var(--muted);letter-spacing:1px;
+    padding:4px 14px;background:#000;
+    border-bottom:1px solid var(--line);
+    font-family:inherit;
+    display:flex;gap:16px;flex-wrap:wrap;
+  }
+  .terminal-top span{opacity:.7}
+  .terminal-top .live{color:var(--accent);animation:blink 1.2s infinite}
+</style>
+</head>
+<body>
+<canvas id="matrix"></canvas>
+
+<div class="terminal-top">
+  <span>WORKMON_SYSTEM v2.0</span>
+  <span>APPSLAB CO.</span>
+  <span class="live">&#9632; LIVE</span>
+  <span id="terminal-time"></span>
+</div>
+
+<header>
+  <h1><span class="glitch" data-text="[WORKMON]">[WORKMON]</span></h1>
+  <span class="sub" id="summary"></span>
+  <div class="spacer"></div>
+  <span class="sub" id="updated"></span>
+  <label class="sub" style="display:flex;align-items:center;gap:5px;cursor:pointer">
+    <input type="checkbox" id="auto" checked /> AUTO
+  </label>
+  <button class="btn" onclick="openMaint()">[ CLEANUP ]</button>
+  <button class="btn primary" onclick="loadData()">[ REFRESH ]</button>
+</header>
+
+<div class="subbar">
+  <span>&gt; AUTO-DELETE: KEEP LAST</span>
+  <input id="keepN" type="number" min="0" value="0" />
+  <span>SHOTS/DEVICE &nbsp;(0=ALL)</span>
+  <button class="btn" onclick="saveKeep()">SET</button>
+  <span id="cleanStatus" class="muted"></span>
+</div>
+
+<div class="wrap">
+  <div id="config-warning"></div>
+  <div id="content"><div class="empty"><span class="cursor">INITIALIZING</span></div></div>
+</div>
+
+<div class="modal" id="modal" onclick="if(event.target.id==='modal')closeModal()">
+  <div class="box"><span class="x" onclick="closeModal()">✕</span><div id="modal-body"></div></div>
+</div>
+
+<div class="modal" id="msgmodal" onclick="if(event.target.id==='msgmodal')closeMsg()">
+  <div class="box" style="max-width:480px">
+    <span class="x" onclick="closeMsg()">✕</span>
+    <h3 id="msg-dev" style="margin:0 0 12px">Send message</h3>
+    <input id="msg-title" class="inp" placeholder="Title" />
+    <textarea id="msg-body" class="inp" placeholder="Message / description" rows="4"></textarea>
+    <label class="muted">Image (optional):</label>
+    <input type="file" id="msg-image" accept="image/*" style="display:block;margin:6px 0 10px;color:var(--muted)"/>
+    <div id="msg-status" class="muted" style="margin-bottom:10px"></div>
+    <button class="btn primary" onclick="sendMsg()">Send to employee</button>
+  </div>
+</div>
+
+<div class="modal" id="fsmodal" onclick="if(event.target.id==='fsmodal')closeFs()">
+  <div class="box" style="max-width:920px">
+    <span class="x" onclick="closeFs()">✕</span>
+    <h3 id="fs-dev" style="margin:0 0 12px">📁 Files</h3>
+    <div class="fswrap">
+      <div class="fsleft">
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+          <button class="btn" onclick="fsUp()">⬆ Up</button>
+          <button class="btn" onclick="fsList('')">💽 Drives</button>
+          <span class="muted" id="fs-path"></span>
+        </div>
+        <div class="fslist" id="fs-body"></div>
+      </div>
+      <div class="fsright">
+        <div class="section-label" style="margin-top:0">⬇ Downloads</div>
+        <div id="fs-dls"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="maintmodal" onclick="if(event.target.id==='maintmodal')closeMaint()">
+  <div class="box" style="max-width:520px">
+    <span class="x" onclick="closeMaint()">✕</span>
+    <h3 style="margin:0 0 6px">🧹 Bulk cleanup</h3>
+    <p class="muted" style="margin:0 0 12px">Screenshots + recordings ki entries delete karo. Ek PC choose karo ya "All devices".</p>
+    <label class="muted">Device:</label>
+    <select id="maint-dev" class="inp" style="margin:6px 0 16px;display:block;width:100%"></select>
+
+    <div class="section-label" style="margin-top:0">🗄 Supabase — entries only</div>
+    <p class="muted" style="margin:4px 0 8px">Sirf database entries (screenshots + recordings) hatega. Cloudinary files reh jaayengi.</p>
+    <button class="btn danger" onclick="maintSupabase()">Delete Supabase entries</button>
+
+    <div class="section-label">☁ Cloudinary — files only</div>
+    <p class="muted" style="margin:4px 0 8px">Cloudinary se images + videos hatega (entries reh jaayengi). "All devices" choose karo to <b>orphan files bhi</b> saaf honge (agent ~1 min).</p>
+    <button class="btn danger" onclick="maintCloudinary()">Delete Cloudinary files</button>
+
+    <div id="maint-status" class="muted" style="margin-top:14px"></div>
+  </div>
+</div>
+
+<script>
+// ====================== PASSWORD GATE ======================
+// Password change karna ho: btoa("NAYA_PASSWORD") Python se ya browser console se
+//   python -c "import base64; print(base64.b64encode(b'NAYA_PASSWORD').decode())"
+(function(){
+  const PASS_B64 = "aXJzaGFkQDI0MzQ="; // irshad@786
+  function gate(){
+    const stored = sessionStorage.getItem("wm_auth");
+    if(stored === PASS_B64) return;
+    let input = prompt("WorkMon Admin — Password daalo:");
+    while(input !== null){
+      if(btoa(input.trim()) === PASS_B64){
+        sessionStorage.setItem("wm_auth", PASS_B64);
+        return;
+      }
+      input = prompt("❌ Galat password. Dobara try karo:");
+    }
+    document.body.innerHTML="<p style='color:#fff;padding:40px'>Access denied.</p>";
+  }
+  document.addEventListener("DOMContentLoaded", gate);
+})();
+// ====================== CONFIG ======================
+const SUPABASE_URL  = "https://eeivvvwxoxwemlqxkeyd.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVlaXZ2dnd4b3h3ZW1scXhrZXlkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA1Njc1MDAsImV4cCI6MjA5NjE0MzUwMH0._Xo9PHpBnjdfpEs1G3eKOJcktmWcw_qBpw3cfSq8Ltk";
+const IMGBB_API_KEY     = "64ea6b79635621eedc0c9fb7eff7b3e7";
+// Cloudinary — lets the panel delete screenshots/recordings straight from the browser
+// (internal admin tool; the same secret is already on every PC in config.json).
+const CLOUD_NAME        = "dg0p0tstl";
+const CLOUD_API_KEY     = "852186746325527";
+// Secret removed from browser — deletions go via cloud_trash table (agent handles it).
+const CLOUD_API_SECRET  = "";
+const ONLINE_WINDOW_SEC = 90;
+const REFRESH_SEC       = 8;
+const SHOTS_PER_DEVICE  = 40;
+const MAX_RECORDINGS    = 3;     // must match config.json max_recordings_per_device
+const REC_MAX_MIN       = 5;     // must match config.json record_max_minutes
+// ====================================================
+
+const ready = !SUPABASE_URL.includes("YOUR_PROJECT_REF") && !SUPABASE_ANON_KEY.includes("YOUR_SUPABASE");
+const sb = ready ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+const $ = (id) => document.getElementById(id);
+
+let model = {};
+let order = [];
+let recordingEnabled = true;
+let lastSig = "";   // only rebuild the DOM when something actually changes
+let keepShots = 0;      // 0 = keep all
+let cleaning = false;
+
+function agoText(ms){
+  if(!ms) return "never";
+  const s = Math.floor((Date.now()-ms)/1000);
+  if(s<60) return s+"s ago";
+  if(s<3600) return Math.floor(s/60)+"m ago";
+  if(s<86400) return Math.floor(s/3600)+"h ago";
+  return Math.floor(s/86400)+"d ago";
+}
+function fmtDur(sec){
+  sec = Math.max(0, Math.floor(sec));
+  const m = Math.floor(sec/60), s = sec%60;
+  return m + ":" + String(s).padStart(2,"0");
+}
+function esc(s){ return String(s||"").replace(/'/g,""); }
+
+async function loadData(){
+  if(!ready){
+    $("config-warning").innerHTML='<div class="warn">Set SUPABASE_URL and SUPABASE_ANON_KEY near the top of this file.</div>';
+    $("content").innerHTML=""; return;
+  }
+  try{
+    // global recording switch
+    try{
+      const { data: s } = await sb.from("settings").select("key,value").in("key",["recording_enabled","keep_shots"]);
+      const map={}; (s||[]).forEach(r=>map[r.key]=r.value);
+      recordingEnabled = !("recording_enabled" in map) || String(map.recording_enabled).toLowerCase()!=="false";
+      keepShots = parseInt(map.keep_shots||"0",10) || 0;
+      if($("keepN") && document.activeElement!==$("keepN")) $("keepN").value = keepShots;
+    }catch(e){ recordingEnabled = true; }
+
+    const { data: devices, error } = await sb.from("devices").select("*").order("name");
+    if(error) throw error;
+
+    const nm={}, no=[];
+    for(const d of (devices||[])){
+      no.push(d.id);
+      const { data: shots } = await sb.from("screenshots")
+        .select("id,image_url,thumb_url,captured_at")
+        .eq("device_id", d.id).order("captured_at",{ascending:false}).limit(SHOTS_PER_DEVICE);
+      const { count } = await sb.from("screenshots")
+        .select("*",{count:"exact",head:true}).eq("device_id", d.id);
+      const { data: recs } = await sb.from("recordings")
+        .select("id,video_url,started_at,stopped_at,size_mb,delete_requested")
+        .eq("device_id", d.id).order("created_at",{ascending:false}).limit(6);
+      const latest = (shots && shots[0]) ? new Date(shots[0].captured_at).getTime() : 0;
+      nm[d.id]={
+        name:d.name||d.id, status:d.status||"active", interval:d.interval_seconds||300,
+        lastSeenMs:d.last_seen?new Date(d.last_seen).getTime():0,
+        latestMs:latest, count:count||0, shots:shots||[],
+        recording:!!d.recording, recStatus:d.rec_status||"idle",
+        recStartedMs:d.rec_started_at?new Date(d.rec_started_at).getTime():0,
+        recError:d.rec_error||"", recs:recs||[],
+        currentApp:d.current_app||"", currentSinceMs:d.current_app_since?new Date(d.current_app_since).getTime():0
+      };
+    }
+    model=nm; order=no;
+    const sig = JSON.stringify(no.map(id=>{ const x=nm[id];
+      return [id, x.count, x.recording, x.recStatus, x.status, x.interval, x.currentApp,
+              (x.recs||[]).map(r=>r.id),
+              (x.shots||[]).map(s=>s.id)]; }));
+    maybeRender(sig);
+    enforceRetention();
+    $("updated").textContent="updated "+new Date().toLocaleTimeString();
+    $("config-warning").innerHTML="";
+    const onlineN = no.filter(id=>nm[id].lastSeenMs && (Date.now()-nm[id].lastSeenMs)/1000<ONLINE_WINDOW_SEC).length;
+    $("summary").textContent = no.length+" device(s) · "+onlineN+" online · recording "+(recordingEnabled?"ON":"OFF");
+  }catch(e){
+    $("content").innerHTML='<div class="warn">Connection error: '+(e.message||e)+'</div>';
+  }
+}
+
+function anyVideoPlaying(){
+  return Array.from(document.querySelectorAll("video")).some(v => !v.paused && !v.ended && v.readyState > 2);
+}
+function maybeRender(sig){
+  if(sig === lastSig){ tick(); return; }        // nothing changed -> don't touch videos
+  if(anyVideoPlaying()){ tick(); return; }       // someone is watching -> re-render later
+  lastSig = sig;
+  render();
+}
+function dlUrl(u){   // Cloudinary forced-download URL
+  return (u && u.includes("/upload/")) ? u.replace("/upload/", "/upload/fl_attachment/") : u;
+}
+
+function render(){
+  if(order.length===0){
+    $("content").innerHTML='<div class="empty">No devices yet. Install the agent on a PC.</div>';
+    return;
+  }
+  let html="";
+  for(const id of order){
+    const m=model[id];
+    const paused=m.status==="paused";
+
+    const shots=m.shots.map(s=>{
+      const t=new Date(s.captured_at);
+      return `<figure class="shot"><img class="thumb" data-full="${s.image_url}" src="${s.thumb_url||s.image_url}" loading="lazy"/>`
+           + `<figcaption><span>${t.toLocaleTimeString()}</span>`
+           + `<button class="del" title="Delete" onclick="delShot(${s.id})">🗑</button></figcaption></figure>`;
+    }).join("");
+
+    const recs=m.recs.map(r=>{
+      const dur=(r.started_at&&r.stopped_at)?fmtDur((new Date(r.stopped_at)-new Date(r.started_at))/1000):"";
+      const actions=`<span style="display:flex;gap:5px"><a class="btn" style="padding:2px 9px;text-decoration:none" href="${dlUrl(r.video_url)}" target="_blank" title="Download">⬇</a>`
+          + `<button class="btn danger" style="padding:2px 8px" onclick="delRec(${r.id})">Delete</button></span>`;
+      return `<div class="rec"><video src="${r.video_url}" controls preload="metadata"></video>`
+           + `<div class="recmeta"><span>${new Date(r.started_at).toLocaleString()} · ${dur} · ${r.size_mb||"?"}MB</span>${actions}</div></div>`;
+    }).join("");
+
+    const recBtn = recordingEnabled
+      ? `<button class="btn ${m.recording?'danger':''}" onclick="toggleRec('${id}')">${m.recording?'■ Stop rec':'● Record'}</button>`
+      : "";
+    const recSection = recordingEnabled
+      ? `<div class="section-label">Recordings (${m.recs.length}/${MAX_RECORDINGS})</div>`
+        + `<div class="recs">${recs || '<div class="muted">No recordings yet.</div>'}</div>`
+      : "";
+
+    html+=`
+    <div class="device">
+      <div class="dhead">
+        <span class="dot" id="dot-${id}"></span>
+        <span class="dname">${m.name}</span>
+        <span class="pill">${paused?"paused":"active"}</span>
+        <span class="pill">${m.count} shots</span>
+        <span class="flex"></span>
+        <span class="muted" id="ls-${id}"></span>
+      </div>
+      <div class="cdrow">
+        <span class="cd" id="cd-${id}"></span>
+        <span id="warn-${id}"></span>
+      </div>
+      <div class="recstatus" id="rec-${id}"></div>
+      <div class="controls">
+        <button class="btn" onclick="setStatus('${id}','${paused?"active":"paused"}')">${paused?"[ RESUME ]":"[ PAUSE ]"}</button>
+        <button class="btn" onclick="captureNow('${id}')">[ CAPTURE ]</button>
+        <button class="btn" onclick="openMsg('${id}','${esc(m.name)}')">[ MESSAGE ]</button>
+        <button class="btn" onclick="openFs('${id}','${esc(m.name)}')">[ FILES ]</button>
+        ${recBtn}
+        <input type="number" min="15" step="15" value="${m.interval}" id="iv-${id}"/>
+        <button class="btn" onclick="setIv('${id}')">Set interval (s)</button>
+        <button class="btn danger" onclick="clearShots('${id}')">Clear shots</button>
+      </div>
+      <div class="section-label">🖥 Now using: <span class="nowapp" id="app-${id}">—</span></div>
+      ${recSection}
+      <div class="section-label">Screenshots</div>
+      <div class="shots">${shots || '<div class="muted">No screenshots yet.</div>'}</div>
+    </div>`;
+  }
+  $("content").innerHTML=html;
+  tick();
+}
+
+// live updates every second (no refetch)
+function tick(){
+  for(const id of order){
+    const m=model[id]; if(!m) continue;
+    const online = m.lastSeenMs && (Date.now()-m.lastSeenMs)/1000 < ONLINE_WINDOW_SEC;
+
+    const dot=$("dot-"+id); if(dot) dot.className="dot "+(online?"on":"off");
+    const ls=$("ls-"+id); if(ls) ls.textContent="last seen "+agoText(m.lastSeenMs)+" · every "+m.interval+"s";
+
+    const ap=$("app-"+id);
+    if(ap){
+      if(m.currentApp){
+        const d2 = m.currentSinceMs ? " · "+fmtDur((Date.now()-m.currentSinceMs)/1000) : "";
+        ap.textContent = m.currentApp + d2;
+      } else ap.textContent = "—";
+    }
+
+    const cd=$("cd-"+id);
+    if(cd){
+      if(m.status==="paused") cd.textContent="⏸ paused";
+      else if(!m.latestMs) cd.textContent="waiting for first screenshot…";
+      else{
+        const rem=Math.ceil((m.latestMs+m.interval*1000-Date.now())/1000);
+        cd.textContent = rem>0 ? ("⏱ next screenshot in "+rem+"s")
+                               : ("⏱ capturing / uploading…");
+      }
+    }
+
+    const rs=$("rec-"+id);
+    if(rs){
+      if(m.recording && m.recStatus==="recording"){
+        let el = m.recStartedMs ? Math.floor((Date.now()-m.recStartedMs)/1000) : 0;
+        el = Math.min(el, REC_MAX_MIN*60);
+        rs.className="recstatus";
+        rs.innerHTML = `<span class="recdot"></span> RECORDING ${fmtDur(el)} / ${REC_MAX_MIN}:00`;
+      } else if(m.recStatus==="uploading" || (m.recStatus==="recording" && !m.recording)){
+        // stopped but agent still finishing/uploading — show uploading, NOT a ticking timer
+        rs.className="recstatus uploading";
+        rs.innerHTML = "⏳ Uploading recording… (thodi der me Recordings me aa jayega)";
+      } else {
+        rs.className="recstatus";
+        rs.innerHTML = "";
+      }
+    }
+
+    const warn=$("warn-"+id);
+    if(warn){
+      let w="";
+      if(!online) w='<span class="bad">● OFFLINE — agent not responding</span>';
+      else if(m.status!=="paused" && m.latestMs && (Date.now()-m.latestMs)/1000 > m.interval*2+30)
+        w='<span class="amber">⚠ no new screenshot in '+agoText(m.latestMs).replace(" ago","")+' — check agent.log</span>';
+      if(m.recError) w += (w?" · ":"")+'<span class="bad">● rec error: '+m.recError+'</span>';
+      warn.innerHTML=w;
+    }
+  }
+}
+
+async function setStatus(id,s){ await sb.from("devices").update({status:s}).eq("id",id); loadData(); }
+async function captureNow(id){ await sb.from("devices").update({command:"capture_now"}).eq("id",id); const cd=$("cd-"+id); if(cd) cd.textContent="⏱ capture requested…"; }
+async function setIv(id){ const v=parseInt($("iv-"+id).value,10); if(v>=15){ await sb.from("devices").update({interval_seconds:v}).eq("id",id); loadData(); } }
+// ---- Cloudinary direct delete (signed, from the browser) ----
+async function sha1hex(str){
+  const buf = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function cldDestroy(publicId, resourceType){
+  const ts = Math.floor(Date.now()/1000);
+  const sig = await sha1hex(`public_id=${publicId}&timestamp=${ts}${CLOUD_API_SECRET}`);
+  const fd = new FormData();
+  fd.append("public_id", publicId); fd.append("timestamp", ts);
+  fd.append("api_key", CLOUD_API_KEY); fd.append("signature", sig);
+  const r = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/${resourceType}/destroy`, {method:"POST", body:fd});
+  const j = await r.json().catch(()=>({}));
+  return j.result === "ok" || j.result === "not found";
+}
+async function cldDestroyMany(items, onProg){
+  let done=0, failed=0; const q=[...items];
+  async function worker(){ while(q.length){ const it=q.shift();
+    let ok=false; try{ ok=await cldDestroy(it.public_id, it.resource_type); }catch(e){}
+    if(!ok) failed++; done++; if(onProg) onProg(done, items.length, failed);
+  }}
+  await Promise.all(Array.from({length:6},()=>worker()));
+  return failed;
+}
+async function trashFallback(items){ // if a direct delete fails, let the agent retry
+  try{ for(let i=0;i<items.length;i+=400) await sb.from("cloud_trash").insert(items.slice(i,i+400)); }catch(e){}
+}
+
+async function clearShots(id){
+  if(!confirm("Delete ALL screenshots for this device (Cloudinary + database)?")) return;
+  const { data } = await sb.from("screenshots").select("public_id").eq("device_id",id);
+  const items=(data||[]).filter(x=>x&&x.public_id).map(x=>({public_id:x.public_id,resource_type:"image"}));
+  if(items.length){ const failed=await cldDestroyMany(items); if(failed) await trashFallback(items); }
+  const {error}=await sb.from("screenshots").delete().eq("device_id",id);
+  if(error){alert("Delete failed: "+error.message);return;}
+  loadData();
+}
+async function delShot(id){
+  if(!confirm("Delete this screenshot?")) return;
+  const { data } = await sb.from("screenshots").select("public_id").eq("id",id).single();
+  if(data&&data.public_id){
+    let ok=false; try{ ok=await cldDestroy(data.public_id,"image"); }catch(e){}
+    if(!ok) await trashFallback([{public_id:data.public_id,resource_type:"image"}]);
+  }
+  const {error}=await sb.from("screenshots").delete().eq("id",id);
+  if(error){alert("Delete failed: "+error.message+"\\n(Run the delete-policy SQL?)");return;}
+  loadData();
+}
+
+// ---- recording ----
+async function toggleRec(id){
+  const m=model[id]; if(!m) return;
+  const starting = !m.recording;
+  if(starting && m.recs.length >= MAX_RECORDINGS){
+    alert("Max "+MAX_RECORDINGS+" recordings allowed. Pehle ek recording delete karo, phir nayi shuru karo.");
+    return;
+  }
+  // optimistic UI -> RECORDING timer turant dikhe (agent confirm baad me reconcile karega)
+  m.recording = starting;
+  m.recStatus = starting ? "recording" : "uploading";
+  if(starting) m.recStartedMs = Date.now();
+  lastSig = ""; render();
+  const payload = starting
+    ? { recording:true, rec_status:"recording", rec_started_at:new Date().toISOString() }
+    : { recording:false };
+  try{ await sb.from("devices").update(payload).eq("id", id); }
+  catch(e){ alert("Failed: "+(e.message||e)); }
+}
+async function delRec(rid){
+  if(!confirm("Delete this recording (Cloudinary + database)?")) return;
+  try{
+    const { data } = await sb.from("recordings").select("public_id").eq("id", rid).single();
+    if(data && data.public_id){
+      let ok=false; try{ ok=await cldDestroy(data.public_id,"video"); }catch(e){}
+      if(!ok) await trashFallback([{public_id:data.public_id,resource_type:"video"}]);
+    }
+    await sb.from("recordings").delete().eq("id", rid);   // instant DB delete -> never stuck
+  }catch(e){ alert("Delete failed: "+(e.message||e)); }
+  loadData();
+}
+
+// ---- bulk cleanup (maintenance) ----
+function openMaint(){
+  const sel=$("maint-dev");
+  const opts=['<option value="__all__">All devices</option>'];
+  Object.keys(model).forEach(id=>{
+    const nm=(model[id].name||id).replace(/</g,"&lt;");
+    opts.push(`<option value="${id}">${nm}</option>`);
+  });
+  sel.innerHTML=opts.join("");
+  $("maint-status").textContent="";
+  $("maintmodal").classList.add("open");
+}
+function closeMaint(){ $("maintmodal").classList.remove("open"); }
+async function maintSupabase(){
+  const dev=$("maint-dev").value;
+  const scopeTxt = dev==="__all__" ? "ALL devices" : (model[dev]?model[dev].name:dev);
+  if(!confirm(`Delete SUPABASE entries (screenshots + recordings) for ${scopeTxt}?\n(Cloudinary files reh jaayengi.)`)) return;
+  const st=$("maint-status"); st.textContent="Deleting entries…";
+  try{
+    let sd=sb.from("screenshots").delete(), rd=sb.from("recordings").delete();
+    if(dev==="__all__"){ sd=sd.gte("id",0); rd=rd.gte("id",0); }
+    else { sd=sd.eq("device_id",dev); rd=rd.eq("device_id",dev); }
+    const [se,re]=await Promise.all([sd,rd]);
+    if((se&&se.error)||(re&&re.error)) throw new Error(((se.error&&se.error.message)||"")+" "+((re.error&&re.error.message)||""));
+    st.textContent="✅ Supabase entries deleted.";
+    loadData();
+  }catch(e){ st.textContent="❌ Failed: "+(e.message||e); }
+}
+async function maintCloudinary(){
+  const dev=$("maint-dev").value;
+  const all = dev==="__all__";
+  const scopeTxt = all ? "ALL devices" : (model[dev]?model[dev].name:dev);
+  if(!confirm(`Delete CLOUDINARY files (images + videos) for ${scopeTxt}?\n(Database entries reh jaayengi.)`)) return;
+  const st=$("maint-status"); st.textContent="Reading files…";
+  try{
+    let sq=sb.from("screenshots").select("public_id"), rq=sb.from("recordings").select("public_id");
+    if(!all){ sq=sq.eq("device_id",dev); rq=rq.eq("device_id",dev); }
+    const [{data:shots},{data:recs}]=await Promise.all([sq,rq]);
+    const items=[]
+      .concat((shots||[]).filter(x=>x&&x.public_id).map(x=>({public_id:x.public_id,resource_type:"image"})))
+      .concat((recs ||[]).filter(x=>x&&x.public_id).map(x=>({public_id:x.public_id,resource_type:"video"})));
+    if(items.length){
+      st.textContent=`Deleting ${items.length} file(s) from Cloudinary…`;
+      const failed=await cldDestroyMany(items,(d,t,f)=>{ st.textContent=`Cloudinary: ${d}/${t} done${f?(" · "+f+" queued"):""}…`; });
+      if(failed) await trashFallback(items);
+    }
+    if(all){
+      await sb.from("settings").upsert({key:"cloud_purge", value:"all"}, {onConflict:"key"});
+      st.textContent=(items.length?`Deleted ${items.length} now. `:"")+"Baaki/orphan files agent ~1 min me saaf karega.";
+    }else{
+      st.textContent=`✅ Deleted ${items.length} Cloudinary file(s).`;
+    }
+  }catch(e){ st.textContent="❌ Failed: "+(e.message||e); }
+}
+
+// ---- messages ----
+function viewImage(url){ $("modal-body").innerHTML=`<img src="${url}"/>`; $("modal").classList.add("open"); }
+function closeModal(){ $("modal").classList.remove("open"); }
+let msgDeviceId=null;
+function openMsg(id,name){ msgDeviceId=id; $("msg-dev").textContent="Send message → "+name; $("msg-title").value=""; $("msg-body").value=""; $("msg-image").value=""; $("msg-status").textContent=""; $("msgmodal").classList.add("open"); }
+function closeMsg(){ $("msgmodal").classList.remove("open"); }
+function uploadToImgbb(file){
+  return new Promise((resolve,reject)=>{
+    const r=new FileReader();
+    r.onload=async()=>{ try{
+      const fd=new FormData(); fd.append("key",IMGBB_API_KEY); fd.append("image",r.result.split(",")[1]);
+      const resp=await fetch("https://api.imgbb.com/1/upload",{method:"POST",body:fd});
+      const j=await resp.json(); if(!j.success) return reject(new Error("ImageBB upload failed"));
+      resolve(j.data.url);
+    }catch(e){reject(e);} };
+    r.onerror=reject; r.readAsDataURL(file);
+  });
+}
+async function sendMsg(){
+  if(!msgDeviceId) return;
+  const title=$("msg-title").value.trim(), body=$("msg-body").value.trim(), file=$("msg-image").files[0];
+  if(!title && !body && !file){ $("msg-status").textContent="Title / message / image — kuch to daalo."; return; }
+  $("msg-status").textContent="Sending…";
+  try{
+    let image_url=null;
+    if(file){ $("msg-status").textContent="Uploading image…"; image_url=await uploadToImgbb(file); }
+    const {error}=await sb.from("messages").insert({ device_id:msgDeviceId, title, body, image_url });
+    if(error) throw error;
+    $("msg-status").textContent="✅ Sent! Employee ko kuch seconds me popup dikhega.";
+    setTimeout(closeMsg,1600);
+  }catch(e){ $("msg-status").textContent="Error: "+(e.message||e); }
+}
+
+// ---- remote file browser (downloads via R2) ----
+let fsDev=null, fsPath="";
+function fmtSize(b){ if(!b) return ""; const u=["B","KB","MB","GB"]; let i=0; while(b>=1024&&i<3){b/=1024;i++;} return b.toFixed(b<10&&i>0?1:0)+u[i]; }
+function openFs(id,name){ fsDev=id; fsPath=""; downloads=[]; renderDownloads(); $("fs-dev").textContent="📁 Files — "+name; $("fsmodal").classList.add("open"); fsList(""); }
+function closeFs(){ $("fsmodal").classList.remove("open"); }
+function fsUp(){
+  if(!fsPath) return;
+  const p=fsPath.replace(/[\\\/]+$/,"");
+  const i=Math.max(p.lastIndexOf("\\"), p.lastIndexOf("/"));
+  if(i<=2) fsList("");                 // at drive root -> show drives
+  else fsList(p.slice(0,i));
+}
+async function fsPoll(id, timeoutMs){
+  const start=Date.now();
+  while(Date.now()-start<timeoutMs){
+    const { data } = await sb.from("fs_requests").select("status,listing,download_url,error").eq("id",id).single();
+    if(data && (data.status==="done"||data.status==="error")) return data;
+    await new Promise(r=>setTimeout(r,1500));
+  }
+  return { status:"error", error:"timeout (device offline / agent busy?)" };
+}
+async function fsList(path){
+  fsPath=path||"";
+  $("fs-path").textContent = fsPath || "Drives";
+  $("fs-body").innerHTML="<p class='muted' style='padding:10px'>Loading…</p>";
+  try{
+    const { data } = await sb.from("fs_requests").insert({device_id:fsDev,action:"list",path:fsPath}).select("id").single();
+    const res=await fsPoll(data.id, 60000);
+    if(res.status==="error"){ $("fs-body").innerHTML="<p class='bad' style='padding:10px'>"+(res.error||"error")+"</p>"; return; }
+    renderFsListing(res.listing||[]);
+  }catch(e){ $("fs-body").innerHTML="<p class='bad' style='padding:10px'>"+(e.message||e)+"</p>"; }
+}
+function renderFsListing(items){
+  if(!items.length){ $("fs-body").innerHTML="<p class='muted' style='padding:10px'>(empty)</p>"; return; }
+  $("fs-body").innerHTML = items.map(it=>{
+    const p = JSON.stringify(it.path);
+    const nameCell = it.is_dir
+      ? `<span class="fsname dir" onclick='fsList(${p})'>📁 ${it.name}</span>`
+      : `<span class="fsname">📄 ${it.name}</span>`;
+    const sizeCell = `<span class="muted">${it.is_dir?"":fmtSize(it.size)}</span>`;
+    const dl = `<button class="btn" style="padding:2px 9px" title="Download" onclick='fsFetch(${p}, ${JSON.stringify(it.name)})'>⬇</button>`;
+    return `<div class="fsrow">${nameCell}${sizeCell}${dl}</div>`;
+  }).join("");
+}
+let downloads=[];
+function renderDownloads(){
+  const e=$("fs-dls"); if(!e) return;
+  e.innerHTML = downloads.length
+    ? downloads.map(d=>`<div class="dljob ${d.cls||''}"><div class="nm">${d.name}</div><div class="st">${d.status}</div></div>`).join("")
+    : "<div class='muted'>Koi download nahi. File/folder pe ⬇ dabao.</div>";
+}
+function setJob(job,status,cls){ job.status=status; if(cls!==undefined) job.cls=cls; renderDownloads(); }
+async function fsFetch(path, name){
+  const job={ name:(name||"file"), status:"Starting…", cls:"" };
+  downloads.unshift(job); renderDownloads();
+  try{
+    const { data } = await sb.from("fs_requests").insert({device_id:fsDev,action:"fetch",path:path}).select("id").single();
+    const id=data.id;
+    let info=null; const start=Date.now();
+    while(Date.now()-start < 600000){
+      let q = await sb.from("fs_requests").select("status,progress,download_url,error").eq("id",id).single();
+      if(q.error) q = await sb.from("fs_requests").select("status,download_url,error").eq("id",id).single(); // progress col missing -> still work
+      const row = q.data;
+      if(row && row.status==="error"){ setJob(job,"❌ "+(row.error||"failed"),"err"); return; }
+      if(row && row.status==="done"){ try{ info=JSON.parse(row.download_url); }catch(e){ info={name:job.name, urls:[row.download_url]}; } break; }
+      setJob(job, "⏳ "+((row&&row.progress)||"working…"));
+      await new Promise(r=>setTimeout(r,1200));
+    }
+    if(!info){ setJob(job,"❌ timeout (device offline?)","err"); return; }
+    job.name=info.name||job.name;
+    const n=info.urls.length, blobs=[];
+    for(let i=0;i<n;i++){
+      setJob(job, "⬇ Downloading "+(i+1)+"/"+n+" ("+Math.round(i*100/n)+"%)");
+      const r=await fetch(info.urls[i]); if(!r.ok) throw new Error("HTTP "+r.status);
+      blobs.push(await r.blob());
+    }
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob(blobs));
+    a.download=info.name; a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),15000);
+    setJob(job, "✅ Saved · "+(blobs.reduce((s,b)=>s+b.size,0)/1048576).toFixed(1)+" MB", "done");
+  }catch(e){ setJob(job, "❌ "+(e.message||e)+" (CORS?)", "err"); }
+}
+
+// ---- auto-delete: keep only the newest N screenshots per device ----
+function setCleanStatus(t){ const e=$("cleanStatus"); if(e) e.innerHTML=t; }
+async function saveKeep(){
+  const v = parseInt($("keepN").value,10);
+  if(isNaN(v)||v<0){ alert("0 ya zyada number daalo (0 = keep all)"); return; }
+  try{
+    await sb.from("settings").upsert({key:"keep_shots", value:String(v)}, {onConflict:"key"});
+    keepShots=v;
+    setCleanStatus(v>0?("✓ keeping last "+v+" / device"):"auto-delete off (keeping all)");
+  }catch(e){ alert("Save failed: "+(e.message||e)); }
+}
+async function enforceRetention(){
+  if(cleaning || !keepShots || keepShots<=0) return;
+  cleaning = true;
+  let deleted=0;
+  try{
+    for(const id of order){
+      const m=model[id]; const extra=m.count-keepShots;
+      if(extra<=0) continue;
+      const { data: olds, error } = await sb.from("screenshots")
+        .select("id").eq("device_id",id)
+        .order("captured_at",{ascending:true}).limit(Math.min(extra,50));
+      if(error) throw error;
+      for(const s of (olds||[])){
+        const { error: derr } = await sb.from("screenshots").delete().eq("id", s.id);
+        if(derr) throw derr;
+        m.count--; deleted++;
+      }
+    }
+    if(deleted>0) setCleanStatus("✓ deleted "+deleted+" old · keeping last "+keepShots+"/device");
+    else if(keepShots>0) setCleanStatus("keeping last "+keepShots+"/device");
+  }catch(e){ setCleanStatus("⚠ "+(e.message||e)); }
+  finally{ cleaning=false; }
+}
+
+document.addEventListener("click",(e)=>{ const t=e.target; if(t && t.dataset && t.dataset.full) viewImage(t.dataset.full); });
+
+setInterval(tick, 1000);
+setInterval(()=>{ if($("auto").checked) loadData(); }, REFRESH_SEC*1000);
+loadData();
+
+// ── Supabase Realtime ─────────────────────────────────────────────────────
+// Devices table se live WebSocket updates — jab bhi agent heartbeat bheje
+// ya koi column change ho, dot instantly flip hoga (no reload needed).
+// Prerequisite (run once in Supabase SQL editor):
+//   ALTER TABLE devices REPLICA IDENTITY FULL;
+//   ALTER PUBLICATION supabase_realtime ADD TABLE devices;
+// ─────────────────────────────────────────────────────────────────────────
+function setupRealtime(){
+  if(!sb) return;
+
+  let _realtimeOk = false;
+
+  const channel = sb.channel("workmon-devices-live")
+    .on("postgres_changes", {
+      event:  "UPDATE",
+      schema: "public",
+      table:  "devices"
+    }, (payload) => {
+      const d = payload.new;
+      if(!d || !d.id) return;
+
+      // If we haven't loaded this device yet, trigger a full refresh once.
+      if(!model[d.id]){ loadData(); return; }
+
+      const m = model[d.id];
+
+      // Patch only the fields the heartbeat / agent changes.
+      if(d.last_seen)        m.lastSeenMs      = new Date(d.last_seen).getTime();
+      if(d.current_app      !== undefined) m.currentApp    = d.current_app || "";
+      if(d.current_app_since !== undefined)
+        m.currentSinceMs = d.current_app_since ? new Date(d.current_app_since).getTime() : 0;
+      if(d.status)           m.status          = d.status;
+      if(d.interval_seconds) m.interval        = d.interval_seconds;
+      if(d.recording        !== undefined) m.recording     = !!d.recording;
+      if(d.rec_status)       m.recStatus       = d.rec_status;
+      if(d.rec_started_at)   m.recStartedMs    = new Date(d.rec_started_at).getTime();
+      if(d.rec_error        !== undefined) m.recError      = d.rec_error || "";
+
+      // tick() runs every second — dot & last-seen text update immediately.
+      tick();
+    })
+    .subscribe((status) => {
+      _realtimeOk = (status === "SUBSCRIBED");
+      // Show a small indicator in the header when Realtime is live.
+      const el = $("updated");
+      if(el){
+        if(_realtimeOk){
+          el.title = "Supabase Realtime connected — live updates active";
+        }
+      }
+    });
+
+  // If Realtime drops (network blip), fall back to polling until it reconnects.
+  window.addEventListener("online",  () => { if(!_realtimeOk) loadData(); });
+  window.addEventListener("offline", () => { /* nothing — tick keeps running */ });
+}
+
+setupRealtime();
+
+// ── MATRIX RAIN ──────────────────────────────────────────────────────────
+(function(){
+  const c = document.getElementById("matrix");
+  const ctx = c.getContext("2d");
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#$%^&*()_+-=[]{}|;':\",./<>?\\~`ｦｧｨｩｪｫｬｭｮｯｰｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ01";
+  let W, H, cols, drops;
+  function resize(){
+    W = c.width  = window.innerWidth;
+    H = c.height = window.innerHeight;
+    cols  = Math.floor(W / 16);
+    drops = Array(cols).fill(1);
+  }
+  resize();
+  window.addEventListener("resize", resize);
+  setInterval(function(){
+    ctx.fillStyle = "rgba(0,0,0,0.05)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#00ff41";
+    ctx.font = "14px 'Courier New', monospace";
+    for(let i = 0; i < drops.length; i++){
+      const ch = chars[Math.floor(Math.random() * chars.length)];
+      ctx.fillStyle = drops[i] * 16 < 40 ? "#ffffff" : "#00ff41";
+      ctx.fillText(ch, i * 16, drops[i] * 16);
+      if(drops[i] * 16 > H && Math.random() > 0.975) drops[i] = 0;
+      drops[i]++;
+    }
+  }, 50);
+})();
+
+// ── TERMINAL CLOCK ────────────────────────────────────────────────────────
+(function(){
+  function pad(n){ return String(n).padStart(2,"0"); }
+  function tick(){
+    const n = new Date();
+    const t = pad(n.getHours())+":"+pad(n.getMinutes())+":"+pad(n.getSeconds());
+    const el = document.getElementById("terminal-time");
+    if(el) el.textContent = "SYS_TIME: "+t;
+  }
+  tick();
+  setInterval(tick, 1000);
+})();
+</script>
+</body>
+</html>
