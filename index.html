@@ -813,7 +813,21 @@ function closeModal(){ $("modal").classList.remove("open"); }
 let msgDeviceId=null;
 function openMsg(id,name){ msgDeviceId=id; $("msg-dev").textContent="Send message → "+name; $("msg-title").value=""; $("msg-body").value=""; $("msg-image").value=""; $("msg-status").textContent=""; $("msgmodal").classList.add("open"); }
 function closeMsg(){ $("msgmodal").classList.remove("open"); }
+async function uploadMsgImage(file){
+  // Cloudinary unsigned upload — preset "workmon_messages" banana padega Cloudinary dashboard mein
+  // Settings -> Upload -> Upload presets -> Add preset -> Mode: Unsigned -> name: workmon_messages
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("upload_preset", "workmon_messages");
+  fd.append("folder", "workmon_messages");
+  const resp = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, {method:"POST", body:fd});
+  const j = await resp.json();
+  if(j.error) throw new Error("Cloudinary: " + j.error.message);
+  return j.secure_url;
+}
 function uploadToImgbb(file){
+  // kept for backward compat — now routes to Cloudinary
+  return uploadMsgImage(file);
   return new Promise((resolve,reject)=>{
     const r=new FileReader();
     r.onload=async()=>{ try{
