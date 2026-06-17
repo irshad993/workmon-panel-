@@ -272,7 +272,15 @@
     .fsleft{min-width:100%}
     .fsright{min-width:100%}
   }
-/* ── EXTRA HACKER EFFECTS ── */
+/* ── LIVE VIEW ── */
+  #live-img{width:100%;display:block;border-radius:3px;min-height:200px;object-fit:contain;background:#000}
+  #live-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    color:var(--muted);font-size:12px;letter-spacing:1px;pointer-events:none}
+  .live-wrap{position:relative;background:#000;border:1px solid var(--line);border-radius:3px;overflow:hidden}
+  .livebtn{border-color:#006400 !important;color:#00ff41 !important;}
+  .livebtn:hover{background:rgba(0,255,65,.1) !important;box-shadow:0 0 8px rgba(0,255,65,.4) !important}
+
+  /* ── EXTRA HACKER EFFECTS ── */
   canvas#matrix{position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;opacity:.13;pointer-events:none}
   body > *:not(canvas){position:relative;z-index:1}
 
@@ -321,7 +329,7 @@
 <canvas id="matrix"></canvas>
 
 <div class="terminal-top">
-  <span>WORKMON_SYSTEM v2.0</span>
+  <span>WORKMON_SYSTEM v3.0</span>
   <span>APPSLAB CO.</span>
   <span class="live">&#9632; LIVE</span>
   <span id="terminal-time"></span>
@@ -407,6 +415,21 @@
     <button class="btn danger" onclick="maintCloudinary()">Delete Cloudinary files</button>
 
     <div id="maint-status" class="muted" style="margin-top:14px"></div>
+  </div>
+</div>
+
+<div class="modal" id="live-modal" onclick="if(event.target.id==='live-modal')closeLive()">
+  <div class="box" style="max-width:1100px">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+      <span id="live-title" style="font-weight:700;letter-spacing:1px;font-size:14px;color:var(--red)"></span>
+      <span id="live-status" class="muted" style="font-size:11px;flex:1;text-align:center"></span>
+      <button class="btn danger" onclick="closeLive()">[ STOP LIVE ]</button>
+    </div>
+    <div class="live-wrap">
+      <img id="live-img" src="" alt="" />
+      <div id="live-wait">Connecting to agent… (2-4 seconds)</div>
+    </div>
+    <p class="muted" style="margin:6px 0 0;font-size:10px">Auto-stops after 5 min. STOP LIVE daba ke band karo — bandwidth bacha ke rakho.</p>
   </div>
 </div>
 
@@ -596,6 +619,7 @@ function render(){
         <button class="btn" onclick="captureNow('${id}')">[ CAPTURE ]</button>
         <button class="btn" onclick="openMsg('${id}','${esc(m.name)}')">[ MESSAGE ]</button>
         <button class="btn" onclick="openFs('${id}','${esc(m.name)}')">[ FILES ]</button>
+        <button class="btn livebtn" onclick="openLive('${id}','${esc(m.name)}')">[ LIVE ]</button>
         ${recBtn}
         <input type="number" min="15" step="15" value="${m.interval}" id="iv-${id}"/>
         <button class="btn" onclick="setIv('${id}')">Set interval (s)</button>
@@ -959,6 +983,71 @@ async function enforceRetention(){
 }
 
 document.addEventListener("click",(e)=>{ const t=e.target; if(t && t.dataset && t.dataset.full) viewImage(t.dataset.full); });
+
+// ── LIVE SCREEN VIEW ─────────────────────────────────────────────────────
+// How it works:
+//  1. openLive() sends command="live_view" to the device via Supabase.
+//  2. agent.py picks it up, starts capturing at ~2fps, inserts base64 JPEG
+//     rows into the live_frames table, pruning old ones automatically.
+//  3. Panel polls live_frames every 500ms, updates the <img> tag.
+//  4. closeLive() sends command="stop_live" and deletes leftover frames.
+//
+// Required (run ONCE in Supabase SQL editor):
+//   CREATE TABLE IF NOT EXISTS live_frames (
+//     id BIGSERIAL PRIMARY KEY,
+//     device_id TEXT NOT NULL,
+//     frame TEXT NOT NULL,
+//     created_at TIMESTAMPTZ DEFAULT NOW()
+//   );
+//   ALTER TABLE live_frames ENABLE ROW LEVEL SECURITY;
+//   CREATE POLICY "anon_all" ON live_frames FOR ALL TO anon USING (true) WITH CHECK (true);
+// ─────────────────────────────────────────────────────────────────────────
+let liveDevId = null, livePolling = null, liveFrameCount = 0, liveStartMs = 0;
+
+function openLive(id, name){
+  liveDevId = id; liveFrameCount = 0; liveStartMs = Date.now();
+  $("live-title").textContent = "◉ LIVE: " + name;
+  $("live-status").textContent = "Connecting…";
+  $("live-img").src = "";
+  $("live-wait").style.display = "flex";
+  $("live-modal").classList.add("open");
+  sb.from("devices").update({ command: "live_view" }).eq("id", id);
+  if(livePolling) clearInterval(livePolling);
+  livePolling = setInterval(pollLiveFrame, 500);
+}
+
+function closeLive(){
+  $("live-modal").classList.remove("open");
+  if(livePolling){ clearInterval(livePolling); livePolling = null; }
+  if(liveDevId){
+    sb.from("devices").update({ command: "stop_live" }).eq("id", liveDevId);
+    sb.from("live_frames").delete().eq("device_id", liveDevId);
+    liveDevId = null;
+  }
+}
+
+async function pollLiveFrame(){
+  if(!liveDevId) return;
+  try{
+    const { data } = await sb.from("live_frames")
+      .select("frame,created_at")
+      .eq("device_id", liveDevId)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if(data && data[0]){
+      $("live-img").src = "data:image/jpeg;base64," + data[0].frame;
+      $("live-wait").style.display = "none";
+      liveFrameCount++;
+      const elapsed = (Date.now() - liveStartMs) / 1000;
+      const fps = elapsed > 2 ? (liveFrameCount / elapsed).toFixed(1) : "…";
+      const ageMs = Date.now() - new Date(data[0].created_at).getTime();
+      const ageTxt = ageMs < 2000 ? "< 2s delay" : (Math.round(ageMs/1000) + "s delay");
+      $("live-status").textContent = fps + " fps · " + ageTxt;
+    }
+  } catch(e){
+    $("live-status").textContent = "Error: " + (e.message || e);
+  }
+}
 
 setInterval(tick, 1000);
 setInterval(()=>{ if($("auto").checked) loadData(); }, REFRESH_SEC*1000);
